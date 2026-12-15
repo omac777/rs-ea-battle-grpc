@@ -1,0 +1,17 @@
+[package]
+name = "battle-codegen"
+version = "0.1.0"
+edition = "2021"
+description = "Regenerates the official grpc-rust stubs for proto/battle/battle.proto"
+publish = false
+
+# Everything happens in build.rs. `default-features = false` drops the optional
+# protoc-gen-grpc-rust dependency, so no protobuf/abseil C++ build is triggered;
+# the prebuilt protoc + plugin are located via GRPC_RUST_PROTOC_DIR or PATH.
+[build-dependencies]
+grpc-protobuf-build = { git = "https://github.com/grpc/grpc-rust", rev = "3d2e6089164e9e0e198107b40d4ccf77c2b84cb1", default-features = false }
+
+[dependencies]
+
+# Detached from the root workspace: this crate is a build tool, not a member.
+[workspace]

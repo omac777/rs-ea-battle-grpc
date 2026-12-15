@@ -12,3 +12,5 @@ Cargo.lock.bak
 *.crt
 fullchain.pem
 private.key
+# The codegen tool builds its own throwaway tree; nothing in it is an artefact.
+tools/codegen/target/
