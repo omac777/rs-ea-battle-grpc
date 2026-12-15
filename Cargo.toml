@@ -3,38 +3,57 @@ members = ["battle_server", "battle_publisher"]
 resolver = "2"
 
 [workspace.package]
-edition = "2021"
+edition = "2024"
+rust-version = "1.88"
 authors = ["David Marceau"]
 license = "MIT"
 description = "Streaming gRPC battle-state demo over TLS"
 
+# All five grpc-rust crates come from one git revision, not from crates.io, and
+# the revision is repeated on every line because Cargo has no workspace-level
+# way to declare a git source once. See MIGRATION.md for why a published crate
+# cannot be used: `grpc` 0.9 declares its server module `pub(crate)`, so a
+# server cannot be built from any published version at all, and both
+# `grpc-rustls` and `grpc-tokio` are `publish = false`.
+#
+# A `rev` pin rather than `branch = "master"` is deliberate. A branch pin follows
+# upstream silently and re-resolves on the next clone, which would make the
+# committed Cargo.lock a claim about a moving target.
+[workspace.dependencies.grpc]
+git = "https://github.com/grpc/grpc-rust"
+rev = "3d2e6089164e9e0e198107b40d4ccf77c2b84cb1"
+
+[workspace.dependencies.grpc-protobuf]
+git = "https://github.com/grpc/grpc-rust"
+rev = "3d2e6089164e9e0e198107b40d4ccf77c2b84cb1"
+
+[workspace.dependencies.grpc-tokio]
+git = "https://github.com/grpc/grpc-rust"
+rev = "3d2e6089164e9e0e198107b40d4ccf77c2b84cb1"
+
+[workspace.dependencies.grpc-rustls]
+git = "https://github.com/grpc/grpc-rust"
+rev = "3d2e6089164e9e0e198107b40d4ccf77c2b84cb1"
+
 [workspace.dependencies]
-tokio = { version = "1.0", features = ["rt-multi-thread", "macros"] }
-prost = "0.14"
-tonic = { version = "0.14", features = [ "default", "tls-ring" ] }
-tonic-prost = "0.14"
-tonic-web = "0.14"
-tonic-health = "0.14"
-tonic-reflection = "0.14"
-tonic-types = "0.14"
-async-stream = { version = "0.3" }
-tokio-stream = { version = "0.1" }
-tokio-util = { version = "0.7.8" }
-tower = { version = "0.5" }
-rand = { version = "0.9" }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0" }
-tracing = { version = "0.1.16" }
-tracing-subscriber = { version = "0.3", features = ["tracing-log", "fmt"] }
-prost-types = { version = "0.14" }
-http = { version = "1" }
-hyper = { version = "1" }
-hyper-util = { version = "0.1.4" }
-listenfd = { version = "1.0" }
-bytes = { version = "1" }
-h2 = { version = "0.4" }
-tokio-rustls = { version = "0.26.1", features = ["ring", "tls12"], default-features = false }
-hyper-rustls = { version = "0.27.0", features = ["http2", "ring", "tls12"], default-features = false }
-tower-http = { version = "0.6" }
-async-trait = "0.1"
-blake3 = "1.5"
+# The stubs under generated/battle name `::protobuf` directly, so it is a real
+# dependency of both binaries rather than a transitive one. Exact-pinned: the
+# gencode carries assert_compatible_gencode_version("0.36.2-release"), and the
+# runtime rejects gencode from an incompatible version, so a drift here is a
+# compile failure rather than a warning.
+protobuf = "=4.36.2-release"
+# grpc-rustls builds rustls without default features, which means no crypto
+# provider is installed, and both credential constructors fail until the
+# application installs one. Each main does that with the ring provider, so ring
+# is selected here rather than aws-lc-rs, which needs precompiled platform
+# assembly that riscv64 does not provide.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+blake3 = { version = "1.5", default-features = false, features = ["std"] }
+# `sync` is needed by both mains: the server parks shutdown on a signal, and the
+# publisher hands acks from its receive task to the retry loop over a channel.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+# Used only by integration tests, to mint a throwaway CA and leaf for the TLS
+# roundtrip. default-features = false keeps aws-lc-rs out of the graph, which matters
+# on riscv64 because it has no backend there. `ring` also enables rcgen's `crypto`
+# feature, so it does not need to be listed.
+rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }

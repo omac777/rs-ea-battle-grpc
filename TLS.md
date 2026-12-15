@@ -5,7 +5,10 @@ certificate path is compiled in: everything comes from the environment.
 
 The underlying API is `grpc_rustls`, the rustls credential crate from the pinned `grpc/grpc-rust`
 tree. It replaced the previous arrangement where the server built a `rustls::ServerConfig` by hand
-and the client used a transport TLS config object. See [MIGRATION.md](MIGRATION.md).
+and the client used a transport TLS config object. See [MIGRATION.md](MIGRATION.md). The Rust
+snippets below are that API, and both binaries now use it: `battle_server` and `battle_publisher` each
+carry their TLS construction in a library function so the integration test drives the same code the
+binaries do.
 
 ## Environment variables
 
@@ -118,7 +121,9 @@ The publisher trusts exactly the PEM in `BATTLE_TLS_CERT` and nothing else. In `
 use std::sync::Arc;
 
 use grpc::client::Channel;
+use grpc::credentials::ChannelCredentials;
 use grpc_rustls::RootCertificates;
+use grpc_rustls::StaticProvider;
 use grpc_rustls::client::ClientTlsConfig;
 use grpc_rustls::client::RustlsChannelCredentials;
 
@@ -128,18 +133,26 @@ use grpc_rustls::client::RustlsChannelCredentials;
 // examples select and it wants precompiled platform asm, which riscv64 lacks.
 let _ = rustls::crypto::ring::default_provider().install_default();
 
-let pem = std::fs::read(&cert_path)?;
-let roots = RootCertificates::from_pem(pem);
-let tls = ClientTlsConfig::new().with_root_certificates_provider(roots);
-let creds = RustlsChannelCredentials::new(tls)?;
+// cert_path is $BATTLE_TLS_CERT, host and port are $BATTLE_HOST and $BATTLE_PORT
+let ca_pem = std::fs::read(&cert_path)?;
+let tls = ClientTlsConfig::new()
+    .with_root_certificates_provider(StaticProvider::new(RootCertificates::from_pem(ca_pem)));
+let creds: Arc<dyn ChannelCredentials> = Arc::new(RustlsChannelCredentials::new(tls)?);
 
 let channel = Channel::builder(
     format!("dns:///{host}:{port}"),
-    Arc::new(creds),
+    creds,
     grpc_tokio::runtime(),
 )
 .build();
 ```
+
+`with_root_certificates_provider` is generic over `Provider<RootCertificates>`, and `Provider` is
+sealed behind a private `SealedToken` with `StaticProvider` as the only implementation in the crate, so
+the `StaticProvider::new` wrapper is required rather than passing a `RootCertificates` directly. The
+same holds for `ServerTlsConfig::new`, which takes a `Provider<IdentityList>`. The ported publisher does
+exactly this in `channel_credentials_from_pem`, and `build_channel` takes the resulting
+`Arc<dyn ChannelCredentials>`.
 
 Points worth knowing:
 
@@ -149,9 +162,9 @@ Points worth knowing:
   its brackets percent-encoded, as in `dns:///%5B::1%5D:50051`. `Channel::builder` panics rather
   than returning an error on a target it cannot parse, which is a known upstream gap.
 - **Omitting the roots changes the trust anchor.** `ClientTlsConfig::new()` with no
-  `with_root_certificates_provider` falls back to the platform root store. For this project the
-  publisher must set the provider explicitly, because the test certificate is not in any system
-  store.
+  `with_root_certificates_provider` falls through to rustls' `with_platform_verifier()`, which uses the
+  system root store. For this project the publisher must set the provider explicitly, because the test
+  certificate is not in any system store.
 - **Verification name.** TLS server-name verification is driven by the channel's authority, which
   defaults to the host from the target string, which is `BATTLE_HOST`. That is why the SAN has to
   match `BATTLE_HOST`. `ChannelBuilder::authority(..)` is the lever when the certificate name and
@@ -161,13 +174,19 @@ Points worth knowing:
   applies. The pki-types version in this tree parses an IPv4 or IPv6 literal into
   `ServerName::IpAddress`, so connecting to `BATTLE_HOST=127.0.0.1` against a certificate with
   `IP:127.0.0.1` verifies.
-- **Protocol floor.** `grpc-rustls` builds both configs with TLS 1.3 and TLS 1.2 only, and filters
-  the provider's suites down to TLS 1.3 plus the five ECDHE AEAD suites for 1.2. TLS 1.0, 1.1, and
-  static-RSA key exchange are not offered regardless of what the certificate allows.
+- **Protocol floor.** `grpc-rustls` clamps versions and suites separately. Both configs call
+  `rustls::ConfigBuilder::with_protocol_versions(&[&TLS13, &TLS12])`, so TLS 1.0 and 1.1 are excluded
+  by that call on each side. Independently, `sanitize_crypto_provider` filters the installed provider's
+  suites, keeping every TLS 1.3 suite and exactly six TLS 1.2 suites, all ECDHE with AEAD: AES-128-GCM
+  and AES-256-GCM for both ECDSA and RSA, plus ChaCha20-Poly1305 for both. It errors out with
+  `Crypto provider has no cipher suites matching the security policy (TLS1.3 or TLS1.2+ECDHE)` if
+  nothing survives. Static-RSA key exchange is not in the kept set, so it is never offered.
 - **ALPN.** Both sides require `h2`. The server advertises it and the client refuses a connection
   that did not negotiate it, which is why a plain HTTPS server on the same port looks like a
   handshake failure to the publisher.
-- **Session resumption is disabled** by `grpc-rustls` on the client.
+- **Session resumption is disabled on both sides.** The client sets `Resumption::disabled()` and the
+  server installs a `NoTicketer` that refuses to issue tickets, so no session ticket or pre-shared-key
+  resumption happens. Each connection does a full handshake.
 - **mTLS is available but unused.** The server is configured without client authentication. To
   require it, `ServerTlsConfig::with_request_type` takes
   `TlsClientCertificateRequestType::RequireAndVerify { roots_provider }` (or `RequestAndVerify`),
@@ -205,6 +224,10 @@ first connection.
 `Provider` is a sealed trait in this crate, which is why the `StaticProvider` wrapper is required
 even for a value that never changes. The `StaticIdentityProvider` and
 `StaticRootCertificatesProvider` aliases name exactly those two uses.
+
+The snippet above is the shape used by `interop/src/bin/server.rs` in the pinned tree, which is the
+upstream reference for a TLS server on this stack. That binary picks `aws_lc_rs`; this project
+installs `ring` instead for riscv64, which is the only difference.
 
 ## A CA plus leaf, closer to real deployment
 
@@ -277,6 +300,12 @@ Symptoms on the publisher side and what they mean:
 | `Server did not negotiate ALPN (h2 required)` | Something without h2 answered, or the server side is not grpc-rust. |
 | Certificate verification failure | `BATTLE_TLS_CERT` is not the issuer of what the server presented, or the SAN does not match `BATTLE_HOST`. |
 | Handshake failure, no ack, no server output | Wrong port, or a TLS version or cipher the other end does not offer. |
+
+The publisher's `Connected to https://{host}:{port}` line is not evidence of a handshake. The channel
+is lazy and `Channel::builder(..).build()` cannot fail, so that line prints before any TCP connection
+exists. The first real I/O is the `stream_elements()` await, and a TLS failure surfaces there as a
+non-Ok stream status, which the drain task reports on standard error as `stream ended: ...` rather than
+failing the connect step.
 
 If you must see the wire, both `ClientTlsConfig` and `ServerTlsConfig` have
 `insecure_with_key_log_path`. It writes TLS session keys to a file for Wireshark. It is named

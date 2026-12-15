@@ -2,67 +2,31 @@
 name = "battle_publisher"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 description.workspace = true
+publish = false
 
 [dependencies]
-tokio = { workspace = true } #, optional = true }
-prost = { workspace = true } #, optional = true }
-tonic = { workspace = true, features = ["tls-ring", "transport"] }
-tonic-prost = { workspace = true } #, optional = true }
-tonic-web = { workspace = true, optional = true }
-tonic-health = { workspace = true, optional = true }
-tonic-reflection = { workspace = true, optional = true }
-tonic-types = { workspace = true, optional = true }
-async-stream = { workspace = true, optional = true }
-tokio-stream = { workspace = true, optional = true }
-tokio-util = { workspace = true, optional = true }
-tower = { workspace = true, optional = true }
-rand = { workspace = true, optional = true }
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
-tracing = { workspace = true, optional = true }
-tracing-subscriber = { workspace = true, optional = true }
-prost-types = { workspace = true, optional = true }
-http = { workspace = true, optional = true }
-hyper = { workspace = true, optional = true }
-hyper-util = { workspace = true, optional = true }
-listenfd = { workspace = true, optional = true }
-bytes = { workspace = true, optional = true }
-h2 = { workspace = true, optional = true }
-tokio-rustls = { workspace = true, optional = true }
-hyper-rustls = { workspace = true, optional = true }
-tower-http = { workspace = true, optional = true }
-async-trait = { workspace = true, optional = true }
-blake3 = { workspace = true } #, optional = true }
+grpc = { workspace = true }
+grpc-protobuf = { workspace = true }
+grpc-tokio = { workspace = true }
+grpc-rustls = { workspace = true }
+# Named directly by the generated code (`::protobuf::...`), so it is a dependency
+# of this crate and not something to inherit transitively.
+protobuf = { workspace = true }
+rustls = { workspace = true }
+tokio = { workspace = true }
+blake3 = { workspace = true }
 
-[features]
-gcp = ["dep:prost-types", "tonic/tls-ring"]
-routeguide = ["dep:async-stream", "dep:tokio-stream", "dep:rand", "dep:serde", "dep:serde_json"]
-reflection = ["dep:tonic-reflection"]
-autoreload = ["dep:tokio-stream", "tokio-stream?/net", "dep:listenfd"]
-health = ["dep:tonic-health"]
-grpc-web = ["dep:tonic-web", "dep:bytes", "dep:http", "dep:hyper", "dep:hyper-util", "dep:tracing-subscriber", "dep:tower", "dep:tower-http", "tower-http?/cors"]
-tracing = ["dep:tracing", "dep:tracing-subscriber"]
-uds = ["dep:tokio-stream", "tokio-stream?/net", "dep:tower", "dep:hyper", "dep:hyper-util"]
-streaming = ["dep:tokio-stream", "dep:h2"]
-mock = ["dep:tokio-stream", "dep:tower", "dep:hyper-util"]
-json-codec = ["dep:serde", "dep:serde_json", "dep:bytes"]
-compression = ["tonic/gzip"]
-tls = ["tonic/tls-ring"]
-tls-rustls = ["dep:http", "dep:hyper", "dep:hyper-util", "dep:hyper-rustls", "dep:tower", "tower-http/util", "tower-http/add-extension", "dep:tokio-rustls"]
-tls-client-auth = ["tonic/tls-ring"]
-types = ["dep:tonic-types"]
-h2c = ["dep:hyper", "dep:tower", "dep:http", "dep:hyper-util"]
-cancellation = ["dep:tokio-util"]
-full = ["gcp", "routeguide", "reflection", "autoreload", "health", "grpc-web", "tracing", "uds", "streaming", "mock", "json-codec", "compression", "tls", "tls-rustls", "tls-client-auth", "types", "cancellation", "h2c"]
-default = ["full"]
-
-[[bin]]
-name = "battle_publisher"
-path = "src/main.rs"
-required-features = ["tonic/tls-ring"]
-
-[build-dependencies]
-tonic-prost-build = "0.14"
+[dev-dependencies]
+# The integration test needs a certificate at runtime and cannot depend on a file
+# that .gitignore excludes, so it mints a throwaway CA and leaf with the same
+# generator upstream's own tests use.
+rcgen = { workspace = true }
+# The end-to-end test starts the real server rather than a copy of its handler, so
+# the ack contract and the checksum agreement are both exercised across crates. A
+# dev-dependency keeps the server out of the publisher's shipped binary graph, and the
+# dependency is one-way: battle_server never depends back on this crate.
+battle_server = { path = "../battle_server" }
