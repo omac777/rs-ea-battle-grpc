@@ -131,3 +131,49 @@ exact pin is required, and it must match what `grpc-protobuf` pins internally.
 
 Verified by compiling these files against the real crates, implementing the
 trait, registering `BattleStreamServer` as a `Service`, and driving a bidi call.
+The handler shape below is that verified code, condensed:
+
+```rust
+mod pb {
+    grpc::include_generated_proto!("../generated/battle", "battle");
+}
+
+struct Svc;
+
+#[grpc::async_trait]
+impl pb::battle_stream_server::BattleStream for Svc {
+    async fn stream_elements(
+        &self,
+        mut request: grpc_protobuf::server::GrpcStreamingRequest<pb::BattleElement>,
+        mut responses: grpc_protobuf::server::GrpcStreamingResponse<'_, pb::BattleElementAck>,
+    ) -> grpc_protobuf::ServerStatus {
+        while let Some(item) = request.recv().await {
+            // no From<StreamError> for ServerStatusError, so map by hand
+            let elem = item.map_err(|e| grpc_protobuf::ServerStatusError::new(
+                grpc_protobuf::StatusCodeError::Internal, e.to_string()))?;
+
+            let mut ack = pb::BattleElementAck::new();
+            ack.set_x(elem.x());
+            ack.set_identity(elem.identity());
+            ack.set_b3sum(elem.b3sum().to_owned());
+
+            responses.send(ack.as_view()).await.map_err(|_| {
+                grpc_protobuf::ServerStatusError::new(
+                    grpc_protobuf::StatusCodeError::Cancelled, "stream ended")
+            })?;
+        }
+        Ok(())
+    }
+}
+
+// client: BidiCallBuilder is IntoFuture, so awaiting yields the pair directly
+let (mut tx, mut rx) = client.stream_elements().await;
+tx.send(elem.as_view()).await.ok();
+tx.close();
+while let Some(ack) = rx.recv().await { let _ = ack.x(); }
+let status = rx.status().await;
+```
+
+`b3sum` is proto3 `bytes`, so its getter returns `protobuf::View<'_, ProtoBytes>`,
+not `Vec<u8>`; call `.to_owned()` for BLAKE3 comparison. `ProtoBytes` has no
+`From<Vec<u8>>`, but does have `From<&[u8]>`, so build it from a slice.
