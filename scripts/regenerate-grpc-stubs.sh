@@ -39,7 +39,7 @@ EOF
   exit 1
 fi
 
-# build.rs does the work; forcing a rebuild re-runs the codegen.
+# build.rs does the work, but only when gated on. Forcing a rebuild re-runs it.
 touch "$REPO/tools/codegen/build.rs"
-cargo build --quiet --manifest-path "$REPO/tools/codegen/Cargo.toml"
+GRPC_RUST_REGENERATE_PROTO=1 cargo build --quiet --manifest-path "$REPO/tools/codegen/Cargo.toml"
 "$REPO/tools/codegen/target/debug/battle-codegen"
