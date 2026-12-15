@@ -21,27 +21,26 @@ after editing the proto:
 
 ## Including them
 
-`generated.rs` uses a *relative* `#[path]`, so it resolves against the file doing
-the including, not against `OUT_DIR`. Pick one of these and keep both includes in
-the same module:
+`generated.rs` uses a *relative* `#[path]`, so the include site must leave
+`battle.u.pb.rs` reachable from the including file. From a workspace subcrate the
+upstream macro works, where paths are relative to `CARGO_MANIFEST_DIR`:
 
 ```rust
-// From the workspace root, as upstream examples do:
+// battle_server/src/main.rs, with stubs committed at <root>/generated/battle
+// (verified: expands to include!(env!("CARGO_MANIFEST_DIR") "/../generated/battle/generated.rs"))
 mod pb {
-    grpc::include_generated_proto!("generated/battle", "battle");
-}
-
-// Or, to keep the existing include-from-OUT_DIR habit, copy or point at both
-// files so generated.rs stays a sibling of battle.u.pb.rs:
-mod pb {
-    include!("../../generated/battle/generated.rs");
-    include!("../../generated/battle/battle_grpc.pb.rs");
+    grpc::include_generated_proto!("../generated/battle", "battle");
 }
 ```
 
+`battle_publisher/src/main.rs` uses the same line. Both subcrates can see the
+shared directory because they sit one level under the workspace root.
+
 A bare `include!(concat!(env!("OUT_DIR"), "/generated.rs"))` fails unless
 `battle.u.pb.rs` is also in `OUT_DIR`, because the relative `#[path]` would not
-resolve.
+resolve: `generated.rs` is not at the top of `OUT_DIR`, its siblings are. If
+`OUT_DIR` generation is wanted, CodeGen must target `OUT_DIR` directly rather
+than a subdirectory of it.
 
 ## Symbol surface
 
