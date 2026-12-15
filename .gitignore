@@ -1,0 +1,14 @@
+# Cargo output
+/target
+Cargo.lock.bak
+
+# Emacs autosaves of an earlier state, never worth keeping
+*~
+
+# TLS material. The server and publisher read their cert and key paths from the
+# environment, so a deployment's PEM files must never be committed.
+*.pem
+*.key
+*.crt
+fullchain.pem
+private.key

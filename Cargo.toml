@@ -1,0 +1,40 @@
+[workspace]
+members = ["battle_server", "battle_publisher"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+authors = ["David Marceau"]
+license = "MIT"
+description = "Streaming gRPC battle-state demo over TLS"
+
+[workspace.dependencies]
+tokio = { version = "1.0", features = ["rt-multi-thread", "macros"] }
+prost = "0.14"
+tonic = { version = "0.14", features = [ "default", "tls-ring" ] }
+tonic-prost = "0.14"
+tonic-web = "0.14"
+tonic-health = "0.14"
+tonic-reflection = "0.14"
+tonic-types = "0.14"
+async-stream = { version = "0.3" }
+tokio-stream = { version = "0.1" }
+tokio-util = { version = "0.7.8" }
+tower = { version = "0.5" }
+rand = { version = "0.9" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0" }
+tracing = { version = "0.1.16" }
+tracing-subscriber = { version = "0.3", features = ["tracing-log", "fmt"] }
+prost-types = { version = "0.14" }
+http = { version = "1" }
+hyper = { version = "1" }
+hyper-util = { version = "0.1.4" }
+listenfd = { version = "1.0" }
+bytes = { version = "1" }
+h2 = { version = "0.4" }
+tokio-rustls = { version = "0.26.1", features = ["ring", "tls12"], default-features = false }
+hyper-rustls = { version = "0.27.0", features = ["http2", "ring", "tls12"], default-features = false }
+tower-http = { version = "0.6" }
+async-trait = "0.1"
+blake3 = "1.5"

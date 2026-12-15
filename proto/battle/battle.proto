@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package battle;
+
+service BattleStream {
+  rpc StreamElements(stream BattleElement) returns (stream BattleElementAck);
+}
+
+message BattleElement {
+  float x = 1;
+  float y = 2;
+  float z = 3;
+  uint32 identity = 4;
+  bytes b3sum = 5;
+}
+
+message BattleElementAck {
+  float x = 1;
+  float y = 2;
+  float z = 3;
+  uint32 identity = 4;
+  bytes b3sum = 5;
+}
+
