@@ -432,16 +432,15 @@ name, the authority has to be set deliberately with `ChannelBuilder::authority(.
 
 Stated plainly so a reader does not assume more than has landed:
 
-- `battle_server` and `battle_publisher` are both ported, in the working tree. Each is a library plus a
-  thin `main.rs`: the reusable halves (stub inclusion, service impl, TLS construction, provider install)
-  are exported from the library so `battle_publisher/tests/tls_loopback.rs` drives the shipped code
-  rather than a copy. The two per-crate `build.rs` files are deleted. Signatures in this section were
-  read from that ported source, not inferred from the tonic baseline. Owned by the code lanes, not yet
-  committed.
-- The manifests are switched in the working tree and not yet committed: four git-pinned `grpc-rust`
-  crates as workspace dependencies at rev `3d2e608`, `protobuf = "=4.36.2-release"`, and `rcgen` as a
-  publisher dev-dependency for the test's throwaway chain. `HEAD` still resolves the tonic set, so the
-  pins are described here as they exist in this tree. The codegen side is finished and committed.
+- `battle_server` and `battle_publisher` are both ported. Each is a library plus a thin `main.rs`: the
+  reusable halves (stub inclusion, service impl, TLS construction, provider install) are exported from the
+  library so `battle_publisher/tests/tls_loopback.rs` drives the shipped code rather than a copy. The two
+  per-crate `build.rs` files are deleted. Signatures in this section were read from that ported source,
+  not inferred from the tonic baseline.
+- The manifests carry four git-pinned `grpc-rust` crates as workspace dependencies at rev `3d2e608`,
+  `protobuf = "=4.36.2-release"`, and `rcgen` as a publisher dev-dependency for the test's throwaway chain.
+  Both the source port and the manifest switch landed in the commit that follows the codegen commits, so
+  `HEAD` resolves the grpc-rust set and a fresh clone needs nothing beyond it.
 - How the two crates include the committed stubs is settled and recorded in `generated/README.md`:
   `generated.rs` uses a relative `#[path]`, so
   `grpc::include_generated_proto!("../generated/battle", "battle")` inside a module reaches both the
